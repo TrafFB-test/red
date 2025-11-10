@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="format-detection" content="telephone=no">
+  <title>Лендинг с кнопкой</title>
+  <style>
+    *,
+    *::before,
+    *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: #000;
+      color: #fff;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: none;
+      overscroll-behavior-y: contain;
+      touch-action: pan-y;
+      padding: 0;
+      font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto;
+    }
+
+    /* Контейнер во всю ширину экрана, высота по картинке */
+    #coverContainer {
+      position: relative;
+      width: 100vw;
+      min-height: 100vh;
+    }
+
+    /* Картинка: равна ширине экрана, сохраняет пропорции */
+    #coverImage {
+      display: block;
+      width: 100vw;
+      height: auto;
+      pointer-events: none;
+      user-drag: none;
+      -webkit-user-drag: none;
+      background: #000;
+      margin: 0 auto;
+    }
+
+    /* Кнопка: изначально скрыта, позиция и ширина задаются скриптом */
+    #actionBtn {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: auto;
+      height: auto;
+      z-index: 10;
+      cursor: pointer;
+      touch-action: manipulation;
+      visibility: hidden; /* скрыта до первой корректной отрисовки */
+    }
+    #actionBtn img {
+      display: block;
+      width: 100%;
+      height: auto;
+      user-drag: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <main id="coverContainer" aria-label="Обложка">
+    <img id="coverImage" alt="Обложка сайта" loading="eager">
+    <a id="actionBtn"
+       href="#"
+       data-btn-x="401"
+       data-btn-y="15266"
+       data-btn-w="1155"
+       aria-label="Кнопка">
+      <!-- картинку кнопки загрузим лениво через IntersectionObserver -->
+      <img id="btnImg" alt="Кнопка" draggable="false">
+    </a>
+  </main>
+
+  <script>
+    (function () {
+      // Корректные пути для GitHub Pages (/<repo>/), иначе "./"
+      var pathParts = location.pathname.split('/').filter(Boolean);
+      var repoName = pathParts[0] || '';
+      var isGh = location.hostname.endsWith('github.io') && !!repoName;
+      var base = isGh ? ('/' + repoName + '/') : './';
+
+      // Стабильная версия для кеша: не увеличивайте без реальной необходимости
+      var version = 'v=1';
+
+      function setSrcSafe(el, filename) {
+        var primary = base + filename + '?' + version;
+        el.src = primary;
+        el.addEventListener('error', function onErr() {
+          el.removeEventListener('error', onErr);
+          el.src = './' + filename + '?' + version;
+        }, { once: true });
+      }
+
+      var container = document.getElementById('coverContainer');
+      var coverImage = document.getElementById('coverImage');
+      var btn = document.getElementById('actionBtn');
+      var btnImg = document.getElementById('btnImg');
+
+      // Обложку грузим сразу
+      setSrcSafe(coverImage, 'cover.png');
+
+      // Кнопку грузим лениво — когда её область приблизится к экрану
+      var btnImageLoaded = false;
+      function loadButtonImage() {
+        if (btnImageLoaded) return;
+        btnImageLoaded = true;
+        setSrcSafe(btnImg, 'button.png');
+      }
+      var ioBtn = new IntersectionObserver(function (entries) {
+        for (var i = 0; i < entries.length; i++) {
+          if (entries[i].isIntersecting) {
+            loadButtonImage();
+            ioBtn.disconnect();
+            break;
+          }
+        }
+      }, { root: null, rootMargin: '800px 0px', threshold: 0.01 });
+      ioBtn.observe(btn);
+
+      // Дизайнерские координаты и ширина (в пикселях исходной обложки)
+      var design = {
+        x: parseFloat(btn.dataset.btnX) || 0,
+        y: parseFloat(btn.dataset.btnY) || 0,
+        w: parseFloat(btn.dataset.btnW) || 0
+      };
+
+      // Пропорциональное позиционирование кнопки относительно текущего рендера картинки
+      function positionButton() {
+        var Wn = coverImage.naturalWidth;
+        var Hn = coverImage.naturalHeight;
+        if (!Wn || !Hn) return;
+
+        // Стабильные размеры рендера
+        var Wd = coverImage.offsetWidth;   // ~100vw
+        var Hd = coverImage.offsetHeight;  // по пропорциям
+
+        var leftPx = (design.x / Wn) * Wd;
+        var topPx = (design.y / Hn) * Hd;
+        var widthPx = (design.w / Wn) * Wd;
+
+        btn.style.left = Math.max(0, leftPx) + 'px';
+        btn.style.top = Math.max(0, topPx) + 'px';
+        btn.style.width = Math.max(10, Math.min(widthPx, Wd)) + 'px';
+
+        // показываем кнопку только после первой корректной отрисовки
+        if (btn.style.visibility !== 'visible') {
+          btn.style.visibility = 'visible';
+        }
+      }
+
+      // Высота кнопки по пропорциям её изображения
+      function buttonHeight() {
+        var btnW = parseFloat(getComputedStyle(btn).width) || 0;
+        var ratio = (btnImg.naturalHeight && btnImg.naturalWidth)
+          ? (btnImg.naturalHeight / btnImg.naturalWidth)
+          : 1;
+        return btnW * ratio;
+      }
+
+      // Если кнопка ниже низа картинки — добавляем паддинг, чтобы её можно было докрутить
+      function adjustPadding() {
+        var topPx = parseFloat(getComputedStyle(btn).top) || 0;
+        var btnH = buttonHeight();
+        var coverH = coverImage.offsetHeight || window.innerHeight;
+        var needed = topPx + btnH + 16;
+        var extra = Math.max(0, needed - coverH);
+        container.style.paddingBottom = extra ? (extra + 'px') : '';
+      }
+
+      function refreshLayout() {
+        positionButton();
+        adjustPadding();
+      }
+
+      function maybeRefresh() { refreshLayout(); }
+      if (coverImage.complete && coverImage.naturalWidth) maybeRefresh();
+
+      window.addEventListener('resize', maybeRefresh);
+      window.addEventListener('orientationchange', maybeRefresh);
+
+      coverImage.addEventListener('load', maybeRefresh);
+      btnImg.addEventListener('load', maybeRefresh);
+
+      coverImage.addEventListener('error', function () {
+        console.warn('Не удалось загрузить обложку:', coverImage.src);
+      });
+      btnImg.addEventListener('error', function () {
+        console.warn('Не удалось загрузить кнопку:', btnImg.src);
+      });
+    })();
+  </script>
+</body>
+</html>
